@@ -4,17 +4,38 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 Write-Host "==> Checking Docker" -ForegroundColor Cyan
+$dockerOk = $false
 try {
-  docker info | Out-Null
-} catch {
-  Write-Host "Docker not running. Starting Docker Desktop..." -ForegroundColor Yellow
-  Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe" -ErrorAction SilentlyContinue
-  $deadline = (Get-Date).AddMinutes(3)
-  do {
-    Start-Sleep -Seconds 5
-    try { docker info | Out-Null; $ok = $true } catch { $ok = $false }
-  } while (-not $ok -and (Get-Date) -lt $deadline)
-  if (-not $ok) { throw "Docker did not start. Open Docker Desktop manually, then re-run." }
+  $info = docker info 2>&1
+  if ($info -match "Server Version") { $dockerOk = $true }
+} catch { $dockerOk = $false }
+
+if (-not $dockerOk) {
+  # try launching Docker Desktop from known location
+  $dd = "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe"
+  if (Test-Path $dd) {
+    Write-Host "Docker not running. Starting Docker Desktop..." -ForegroundColor Yellow
+    Start-Process $dd
+    $deadline = (Get-Date).AddMinutes(3)
+    do {
+      Start-Sleep -Seconds 5
+      try {
+        $info = docker info 2>&1
+        if ($info -match "Running: 1|Server Version") { $dockerOk = $true }
+      } catch { $dockerOk = $false }
+    } while (-not $dockerOk -and (Get-Date) -lt $deadline)
+  }
+}
+
+if (-not $dockerOk) {
+  Write-Host ""
+  Write-Host "Docker Desktop is not available/broken on this machine." -ForegroundColor Red
+  Write-Host "Use a cloud Postgres instead (no Docker needed):" -ForegroundColor Yellow
+  Write-Host "  1. Create a free DB at https://neon.tech" -ForegroundColor Yellow
+  Write-Host "  2. Set DATABASE_URL in apps\api\.env" -ForegroundColor Yellow
+  Write-Host "  3. cd apps\api && npx prisma migrate deploy && npx prisma db seed" -ForegroundColor Yellow
+  Write-Host "  4. pnpm dev" -ForegroundColor Yellow
+  exit 1
 }
 
 Write-Host "==> Starting Postgres + Redis" -ForegroundColor Cyan

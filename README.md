@@ -60,10 +60,16 @@ See `docs/incidents/`.
 ## Troubleshooting
 
 ### `P1001: Can't reach database server at localhost:5432`
-- Docker Desktop is not running. Open it, wait for the whale icon to be steady, then `pnpm db:up` (or `docker compose up -d`).
-- Port 5432 already in use by another Postgres (e.g. a previous project). Stop it: `docker stop <name>` or change `DATABASE_URL` port.
-- Run the automated setup: `pnpm setup` (Windows) which waits for Postgres health before migrating.
-- No Docker? Use a managed Postgres (Neon/Supabase) and set `DATABASE_URL` in `apps/api/.env`.
+Docker Desktop on this machine may be broken (engine returns 500). Try in order:
+1. Restart Docker Desktop fully: quit from tray, then reopen `"%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"`. Wait 2 min.
+2. If still broken, reset: Docker Desktop → Settings → Troubleshoot → "Reset to factory defaults" (or reinstall Docker Desktop).
+3. Check port 5432 is free: `netstat -ano | findstr :5432`. Stop any old Postgres container: `docker stop <name>`.
+4. **No Docker needed (fastest):** use a free cloud Postgres:
+   - Create a DB at https://neon.tech (or Supabase/Railway) — free tier.
+   - Copy the connection string into `apps/api/.env` as `DATABASE_URL=postgresql://...`
+   - Run `cd apps/api && npx prisma migrate deploy && npx prisma db seed`
+   - Then `pnpm dev`. API and web run without Docker; Redis/worker are optional.
+5. Automated: `pnpm setup` (Windows) starts Docker, waits for health, then migrates+seeds. If Docker is down it prints these instructions.
 
 ### `ENOSPC: no space left on device`
 - Free disk space (need ~2GB). Clean pip/pnpm caches: `python -m pip cache purge`, `pnpm store prune`, `docker image prune -f`.
