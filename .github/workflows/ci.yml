@@ -1,0 +1,68 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: marketsphere
+          POSTGRES_PASSWORD: marketsphere
+          POSTGRES_DB: marketsphere
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install
+      - run: pnpm --filter api exec prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://marketsphere:marketsphere@localhost:5432/marketsphere
+      - run: pnpm --filter api exec prisma db seed
+        env:
+          DATABASE_URL: postgresql://marketsphere:marketsphere@localhost:5432/marketsphere
+      - run: pnpm --filter api typecheck
+      - run: pnpm --filter api test
+        env:
+          DATABASE_URL: postgresql://marketsphere:marketsphere@localhost:5432/marketsphere
+          REDIS_URL: redis://localhost:6379
+          JWT_ACCESS_SECRET: ci-access-secret-32chars-min
+          JWT_REFRESH_SECRET: ci-refresh-secret-32chars-min
+          PAYMENT_PROVIDER: mock
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: pnpm }
+      - run: pnpm install
+      - run: pnpm --filter web typecheck
+      - run: pnpm --filter web build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+  pricing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r apps/pricing/requirements.txt
+      - run: cd apps/pricing && pytest -q
