@@ -10,8 +10,9 @@ export function ProductCard({ product }: { product: any }) {
   return (
     <div className="card overflow-hidden group hover:shadow-lg transition">
       <Link href={`/products/${product.slug}`}>
-        <div className="aspect-square bg-gradient-to-br from-slate-100 to-slate-200 flex items-center justify-center">
-          <span className="text-4xl">🛍️</span>
+        <div className="aspect-square bg-gradient-to-br from-brand-100 via-indigo-100 to-slate-200 flex items-center justify-center relative overflow-hidden">
+          <span className="text-6xl drop-shadow">{product.title?.[0] || "P"}</span>
+          <span className="absolute bottom-2 right-2 text-2xl">🛍️</span>
         </div>
       </Link>
       <div className="p-4">

@@ -4,7 +4,7 @@ Project 04 deliverable: a working multi-vendor marketplace with a typed Next.js 
 
 ## Prerequisites
 - Node.js >= 20, pnpm >= 9
-- Python 3.11+ (3.12 recommended)
+- Python 3.11–3.13 (3.12 recommended; 3.14 not yet supported by pinned deps)
 - Docker + Docker Compose
 - (optional) Razorpay test keys for real sandbox payments
 
