@@ -57,6 +57,20 @@ See `docker-compose.prod.yml` and `.github/workflows/deploy.yml`. Set real secre
 ## Incident runbook
 See `docs/incidents/`.
 
+## Troubleshooting
+
+### `P1001: Can't reach database server at localhost:5432`
+- Docker Desktop is not running. Open it, wait for the whale icon to be steady, then `pnpm db:up` (or `docker compose up -d`).
+- Port 5432 already in use by another Postgres (e.g. a previous project). Stop it: `docker stop <name>` or change `DATABASE_URL` port.
+- Run the automated setup: `pnpm setup` (Windows) which waits for Postgres health before migrating.
+- No Docker? Use a managed Postgres (Neon/Supabase) and set `DATABASE_URL` in `apps/api/.env`.
+
+### `ENOSPC: no space left on device`
+- Free disk space (need ~2GB). Clean pip/pnpm caches: `python -m pip cache purge`, `pnpm store prune`, `docker image prune -f`.
+
+### Pricing `pip install` fails on Python 3.14
+- Use Python 3.12 (recommended). 3.14 works with the updated requirements (pydantic 2.12.5, no Rust build).
+
 ## Known limitations
 - Payments default to `mock` provider; set `PAYMENT_PROVIDER=razorpay` and keys for real sandbox.
 - Object storage falls back to local disk when S3 is not configured.
