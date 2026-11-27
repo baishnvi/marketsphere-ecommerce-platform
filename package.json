@@ -1,0 +1,27 @@
+{
+  "name": "marketsphere",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MarketSphere — multi-vendor commerce, inventory and order platform",
+  "scripts": {
+    "dev": "docker compose -f docker-compose.yml up -d && pnpm dev:all",
+    "dev:all": "concurrently -n web,api,pricing,worker \"pnpm --filter web dev\" \"pnpm --filter api dev\" \"pnpm --filter pricing dev\" \"pnpm --filter api worker\"",
+    "dev:web": "pnpm --filter web dev",
+    "dev:api": "pnpm --filter api dev",
+    "dev:pricing": "pnpm --filter pricing dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter api prisma migrate dev",
+    "db:seed": "pnpm --filter api prisma db seed",
+    "db:reset": "pnpm --filter api prisma migrate reset --force"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  }
+}
