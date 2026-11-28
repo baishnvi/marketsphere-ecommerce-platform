@@ -9,6 +9,23 @@ Project 04 deliverable: a working multi-vendor marketplace with a typed Next.js 
 - (optional) Razorpay test keys for real sandbox payments
 
 ## Quick start (local)
+
+> **Docker Desktop broken on your machine?** Use the cloud-DB path below — no Docker, no install.
+
+### Option A — Cloud Postgres (no Docker, recommended)
+1. Create a free DB at https://neon.tech (or Supabase/Railway).
+2. Copy the connection string into `apps/api/.env` as `DATABASE_URL=...`
+3. Run:
+```powershell
+pnpm install
+cd apps/api
+npx prisma migrate deploy
+npx prisma db seed
+pnpm dev
+```
+4. Two more terminals: `cd apps/pricing && python -m uvicorn app.main:app --port 8000` and `cd apps/web && pnpm dev`.
+
+### Option B — Docker (only if Docker Desktop works)
 ```bash
 # 1. env
 cp .env.example .env
