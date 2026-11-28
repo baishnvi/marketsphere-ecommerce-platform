@@ -7,6 +7,403 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id            String          @id @default(cuid())
+  email         String          @unique
+  passwordHash  String
+  name          String
+  role          Role            @default(CUSTOMER)
+  phone         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  carts         Cart[]
+  discountUses  DiscountUsage[]
+  orders        Order[]
+  refreshTokens RefreshToken[]
+  reviews       Review[]
+  seller        Seller?
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Seller {
+  id                String       @id @default(cuid())
+  userId            String       @unique
+  storeName         String
+  slug              String       @unique
+  description       String?
+  status            SellerStatus @default(PENDING)
+  commissionRateBps Int          @default(1000)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  commissions       Commission[]
+  orders            OrderItem[]
+  products          Product[]
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  settlements       Settlement[]
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  parentId  String?
+  createdAt DateTime   @default(now())
+  parent    Category?  @relation("CatTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CatTree")
+  products  Product[]
+}
+
+model Product {
+  id          String           @id @default(cuid())
+  sellerId    String
+  categoryId  String?
+  title       String
+  slug        String           @unique
+  description String?
+  status      ProductStatus    @default(DRAFT)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  imageUrl    String?
+  category    Category?        @relation(fields: [categoryId], references: [id])
+  seller      Seller           @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  variants    ProductVariant[]
+  reviews     Review[]
+
+  @@index([sellerId])
+  @@index([categoryId])
+}
+
+model ProductVariant {
+  id             String        @id @default(cuid())
+  productId      String
+  sku            String        @unique
+  title          String
+  pricePaise     Int
+  compareAtPaise Int?
+  attributes     Json?
+  weightGrams    Int?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  cartItems      CartItem[]
+  inventory      Inventory[]
+  orderItems     OrderItem[]
+  product        Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reservations   Reservation[]
+  stockLedger    StockLedger[]
+
+  @@index([productId])
+}
+
+model Warehouse {
+  id           String        @id @default(cuid())
+  name         String
+  location     String?
+  createdAt    DateTime      @default(now())
+  inventory    Inventory[]
+  reservations Reservation[]
+  stockLedger  StockLedger[]
+}
+
+model Inventory {
+  id          String         @id @default(cuid())
+  variantId   String
+  warehouseId String
+  onHand      Int            @default(0)
+  reserved    Int            @default(0)
+  updatedAt   DateTime       @updatedAt
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, warehouseId])
+  @@index([variantId])
+}
+
+model StockLedger {
+  id          String         @id @default(cuid())
+  variantId   String
+  warehouseId String
+  delta       Int
+  reason      String
+  refType     String?
+  refId       String?
+  createdAt   DateTime       @default(now())
+  variant     ProductVariant @relation(fields: [variantId], references: [id])
+  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id])
+
+  @@index([variantId, createdAt])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String?
+  sessionId String?
+  status    String     @default("ACTIVE")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  user      User?      @relation(fields: [userId], references: [id])
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  variantId String
+  qty       Int
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@unique([cartId, variantId])
+}
+
+model Reservation {
+  id             String            @id @default(cuid())
+  cartId         String?
+  orderId        String?
+  variantId      String
+  warehouseId    String
+  qty            Int
+  status         ReservationStatus @default(ACTIVE)
+  expiresAt      DateTime
+  idempotencyKey String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  variant        ProductVariant    @relation(fields: [variantId], references: [id])
+  warehouse      Warehouse         @relation(fields: [warehouseId], references: [id])
+
+  @@index([status, expiresAt])
+  @@index([idempotencyKey])
+}
+
+model Order {
+  id              String       @id @default(cuid())
+  orderNumber     String       @unique
+  userId          String
+  status          OrderStatus  @default(PENDING)
+  subtotalPaise   Int
+  discountPaise   Int          @default(0)
+  shippingPaise   Int          @default(0)
+  taxPaise        Int          @default(0)
+  totalPaise      Int
+  currency        String       @default("INR")
+  shippingAddress Json
+  billingAddress  Json?
+  discountCode    String?
+  idempotencyKey  String?      @unique
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  commissions     Commission[]
+  user            User         @relation(fields: [userId], references: [id])
+  events          OrderEvent[]
+  items           OrderItem[]
+  payments        Payment[]
+  returns         Return[]
+  shipments       Shipment[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  variantId       String
+  sellerId        String
+  qty             Int
+  unitPricePaise  Int
+  totalPricePaise Int
+  status          OrderStatus    @default(PENDING)
+  createdAt       DateTime       @default(now())
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seller          Seller         @relation(fields: [sellerId], references: [id])
+  variant         ProductVariant @relation(fields: [variantId], references: [id])
+}
+
+model OrderEvent {
+  id         String       @id @default(cuid())
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  actorId    String?
+  note       String?
+  createdAt  DateTime     @default(now())
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id                String         @id @default(cuid())
+  orderId           String
+  provider          String
+  providerPaymentId String?
+  amountPaise       Int
+  currency          String         @default("INR")
+  status            PaymentStatus  @default(INITIATED)
+  idempotencyKey    String?        @unique
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  events            PaymentEvent[]
+  refunds           Refund[]
+
+  @@index([providerPaymentId])
+}
+
+model PaymentEvent {
+  id              String    @id @default(cuid())
+  paymentId       String?
+  providerEventId String    @unique
+  eventType       String
+  payload         Json
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  payment         Payment?  @relation(fields: [paymentId], references: [id])
+}
+
+model Shipment {
+  id             String         @id @default(cuid())
+  orderId        String
+  provider       String
+  trackingNumber String?
+  status         ShipmentStatus @default(CREATED)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Return {
+  id        String       @id @default(cuid())
+  orderId   String
+  status    ReturnStatus @default(REQUESTED)
+  reason    String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  refunds   Refund[]
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items     ReturnItem[]
+}
+
+model ReturnItem {
+  id          String  @id @default(cuid())
+  returnId    String
+  orderItemId String
+  qty         Int
+  reason      String?
+  return_     Return  @relation(fields: [returnId], references: [id], onDelete: Cascade)
+}
+
+model Refund {
+  id               String   @id @default(cuid())
+  paymentId        String
+  returnId         String?
+  amountPaise      Int
+  status           String   @default("INITIATED")
+  providerRefundId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  payment          Payment  @relation(fields: [paymentId], references: [id])
+  return_          Return?  @relation(fields: [returnId], references: [id])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  userId    String
+  rating    Int
+  title     String?
+  body      String?
+  status    String   @default("PUBLISHED")
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([productId, userId])
+}
+
+model Discount {
+  id               String          @id @default(cuid())
+  code             String          @unique
+  type             DiscountType
+  value            Int
+  minOrderPaise    Int             @default(0)
+  maxDiscountPaise Int?
+  usageLimit       Int?
+  usedCount        Int             @default(0)
+  startsAt         DateTime
+  endsAt           DateTime
+  status           String          @default("ACTIVE")
+  createdAt        DateTime        @default(now())
+  usages           DiscountUsage[]
+}
+
+model DiscountUsage {
+  id         String   @id @default(cuid())
+  discountId String
+  userId     String
+  orderId    String
+  createdAt  DateTime @default(now())
+  discount   Discount @relation(fields: [discountId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+}
+
+model Commission {
+  id          String           @id @default(cuid())
+  orderId     String
+  sellerId    String
+  amountPaise Int
+  rateBps     Int
+  status      CommissionStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  order       Order            @relation(fields: [orderId], references: [id])
+  seller      Seller           @relation(fields: [sellerId], references: [id])
+}
+
+model Settlement {
+  id          String           @id @default(cuid())
+  sellerId    String
+  periodStart DateTime
+  periodEnd   DateTime
+  amountPaise Int
+  status      SettlementStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  seller      Seller           @relation(fields: [sellerId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  payload    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      String    @default("PENDING")
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([status, createdAt])
+}
+
 enum Role {
   CUSTOMER
   SELLER
@@ -88,424 +485,4 @@ enum SettlementStatus {
   PENDING
   PAID
   FAILED
-}
-
-model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  name         String
-  role         Role     @default(CUSTOMER)
-  phone        String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  seller        Seller?
-  carts         Cart[]
-  orders        Order[]
-  reviews       Review[]
-  discountUses  DiscountUsage[]
-  refreshTokens RefreshToken[]
-}
-
-model RefreshToken {
-  id        String   @id @default(cuid())
-  userId    String
-  tokenHash String   @unique
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model Seller {
-  id              String       @id @default(cuid())
-  userId          String       @unique
-  storeName       String
-  slug            String       @unique
-  description     String?
-  status          SellerStatus @default(PENDING)
-  commissionRateBps Int        @default(1000)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  products  Product[]
-  orders    OrderItem[]
-  commissions Commission[]
-  settlements Settlement[]
-}
-
-model Category {
-  id        String     @id @default(cuid())
-  name      String
-  slug      String     @unique
-  parentId  String?
-  parent    Category?  @relation("CatTree", fields: [parentId], references: [id])
-  children  Category[] @relation("CatTree")
-  products  Product[]
-  createdAt DateTime   @default(now())
-}
-
-model Product {
-  id          String        @id @default(cuid())
-  sellerId    String
-  categoryId  String?
-  title       String
-  slug        String        @unique
-  description String?
-  status      ProductStatus @default(DRAFT)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  seller   Seller          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  category Category?       @relation(fields: [categoryId], references: [id])
-  variants ProductVariant[]
-  reviews  Review[]
-
-  @@index([sellerId])
-  @@index([categoryId])
-}
-
-model ProductVariant {
-  id            String   @id @default(cuid())
-  productId     String
-  sku           String   @unique
-  title         String
-  pricePaise    Int
-  compareAtPaise Int?
-  attributes    Json?
-  weightGrams   Int?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  product     Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory   Inventory[]
-  stockLedger StockLedger[]
-  cartItems   CartItem[]
-  orderItems  OrderItem[]
-  reservations Reservation[]
-
-  @@index([productId])
-}
-
-model Warehouse {
-  id        String   @id @default(cuid())
-  name      String
-  location  String?
-  createdAt DateTime @default(now())
-
-  inventory    Inventory[]
-  reservations Reservation[]
-  stockLedger  StockLedger[]
-}
-
-model Inventory {
-  id         String   @id @default(cuid())
-  variantId  String
-  warehouseId String
-  onHand     Int      @default(0)
-  reserved   Int      @default(0)
-  updatedAt  DateTime @updatedAt
-
-  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  warehouse Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
-
-  @@unique([variantId, warehouseId])
-  @@index([variantId])
-}
-
-model StockLedger {
-  id          String   @id @default(cuid())
-  variantId   String
-  warehouseId String
-  delta       Int
-  reason      String
-  refType     String?
-  refId       String?
-  createdAt   DateTime @default(now())
-
-  variant   ProductVariant @relation(fields: [variantId], references: [id])
-  warehouse Warehouse      @relation(fields: [warehouseId], references: [id])
-
-  @@index([variantId, createdAt])
-}
-
-model Cart {
-  id        String   @id @default(cuid())
-  userId    String?
-  sessionId String?
-  status    String   @default("ACTIVE")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user  User?      @relation(fields: [userId], references: [id])
-  items CartItem[]
-}
-
-model CartItem {
-  id        String   @id @default(cuid())
-  cartId    String
-  variantId String
-  qty       Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-
-  @@unique([cartId, variantId])
-}
-
-model Reservation {
-  id             String            @id @default(cuid())
-  cartId         String?
-  orderId        String?
-  variantId      String
-  warehouseId    String
-  qty            Int
-  status         ReservationStatus @default(ACTIVE)
-  expiresAt      DateTime
-  idempotencyKey String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-
-  variant   ProductVariant @relation(fields: [variantId], references: [id])
-  warehouse Warehouse      @relation(fields: [warehouseId], references: [id])
-
-  @@index([status, expiresAt])
-  @@index([idempotencyKey])
-}
-
-model Order {
-  id              String      @id @default(cuid())
-  orderNumber     String      @unique
-  userId          String
-  status          OrderStatus @default(PENDING)
-  subtotalPaise   Int
-  discountPaise   Int         @default(0)
-  shippingPaise   Int         @default(0)
-  taxPaise        Int         @default(0)
-  totalPaise      Int
-  currency        String      @default("INR")
-  shippingAddress Json
-  billingAddress  Json?
-  discountCode    String?
-  idempotencyKey  String?     @unique
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-
-  user     User        @relation(fields: [userId], references: [id])
-  items    OrderItem[]
-  events   OrderEvent[]
-  payments Payment[]
-  shipments Shipment[]
-  returns  Return[]
-  commissions Commission[]
-
-  @@index([userId, createdAt])
-  @@index([status])
-}
-
-model OrderItem {
-  id          String      @id @default(cuid())
-  orderId     String
-  variantId   String
-  sellerId    String
-  qty         Int
-  unitPricePaise Int
-  totalPricePaise Int
-  status      OrderStatus @default(PENDING)
-  createdAt   DateTime    @default(now())
-
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  seller  Seller         @relation(fields: [sellerId], references: [id])
-}
-
-model OrderEvent {
-  id         String      @id @default(cuid())
-  orderId    String
-  fromStatus OrderStatus?
-  toStatus   OrderStatus
-  actorId    String?
-  note       String?
-  createdAt  DateTime    @default(now())
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-}
-
-model Payment {
-  id                String        @id @default(cuid())
-  orderId           String
-  provider          String
-  providerPaymentId String?
-  amountPaise       Int
-  currency          String        @default("INR")
-  status            PaymentStatus @default(INITIATED)
-  idempotencyKey    String?       @unique
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  events  PaymentEvent[]
-  refunds Refund[]
-
-  @@index([providerPaymentId])
-}
-
-model PaymentEvent {
-  id            String   @id @default(cuid())
-  paymentId     String?
-  providerEventId String @unique
-  eventType     String
-  payload       Json
-  processedAt   DateTime?
-  createdAt     DateTime @default(now())
-
-  payment Payment? @relation(fields: [paymentId], references: [id])
-}
-
-model Shipment {
-  id             String         @id @default(cuid())
-  orderId        String
-  provider       String
-  trackingNumber String?
-  status         ShipmentStatus @default(CREATED)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-}
-
-model Return {
-  id        String       @id @default(cuid())
-  orderId   String
-  status    ReturnStatus @default(REQUESTED)
-  reason    String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-
-  order  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  items  ReturnItem[]
-  refunds Refund[]
-}
-
-model ReturnItem {
-  id         String @id @default(cuid())
-  returnId   String
-  orderItemId String
-  qty        Int
-  reason     String?
-
-  return_ Return @relation(fields: [returnId], references: [id], onDelete: Cascade)
-}
-
-model Refund {
-  id              String   @id @default(cuid())
-  paymentId       String
-  returnId        String?
-  amountPaise     Int
-  status          String   @default("INITIATED")
-  providerRefundId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  payment Payment @relation(fields: [paymentId], references: [id])
-  return_ Return? @relation(fields: [returnId], references: [id])
-}
-
-model Review {
-  id        String   @id @default(cuid())
-  productId String
-  userId    String
-  rating    Int
-  title     String?
-  body      String?
-  status    String   @default("PUBLISHED")
-  createdAt DateTime @default(now())
-
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id])
-
-  @@unique([productId, userId])
-}
-
-model Discount {
-  id             String       @id @default(cuid())
-  code           String       @unique
-  type           DiscountType
-  value          Int
-  minOrderPaise  Int          @default(0)
-  maxDiscountPaise Int?
-  usageLimit     Int?
-  usedCount      Int          @default(0)
-  startsAt       DateTime
-  endsAt         DateTime
-  status         String       @default("ACTIVE")
-  createdAt      DateTime     @default(now())
-
-  usages DiscountUsage[]
-}
-
-model DiscountUsage {
-  id         String   @id @default(cuid())
-  discountId String
-  userId     String
-  orderId    String
-  createdAt  DateTime @default(now())
-
-  discount Discount @relation(fields: [discountId], references: [id])
-  user     User     @relation(fields: [userId], references: [id])
-}
-
-model Commission {
-  id        String           @id @default(cuid())
-  orderId   String
-  sellerId  String
-  amountPaise Int
-  rateBps   Int
-  status    CommissionStatus @default(PENDING)
-  createdAt DateTime         @default(now())
-
-  order  Order  @relation(fields: [orderId], references: [id])
-  seller Seller @relation(fields: [sellerId], references: [id])
-}
-
-model Settlement {
-  id          String           @id @default(cuid())
-  sellerId    String
-  periodStart DateTime
-  periodEnd   DateTime
-  amountPaise Int
-  status      SettlementStatus @default(PENDING)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  seller Seller @relation(fields: [sellerId], references: [id])
-}
-
-model AuditLog {
-  id         String   @id @default(cuid())
-  actorId    String?
-  action     String
-  entityType String
-  entityId   String?
-  payload    Json?
-  createdAt  DateTime @default(now())
-
-  @@index([entityType, entityId])
-  @@index([createdAt])
-}
-
-model OutboxEvent {
-  id          String   @id @default(cuid())
-  type        String
-  payload     Json
-  status      String   @default("PENDING")
-  attempts    Int      @default(0)
-  createdAt   DateTime @default(now())
-  processedAt DateTime?
-
-  @@index([status, createdAt])
 }

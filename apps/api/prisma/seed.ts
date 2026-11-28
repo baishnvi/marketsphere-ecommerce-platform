@@ -30,7 +30,7 @@ async function main() {
   ];
 
   for (const p of products) {
-    const prod = await prisma.product.upsert({ where: { slug: p.slug }, update: {}, create: { sellerId: seller.id, categoryId: p.categoryId, title: p.title, slug: p.slug, description: `High quality ${p.title}`, status: "ACTIVE" } });
+    const prod = await prisma.product.upsert({ where: { slug: p.slug }, update: { imageUrl: `https://picsum.photos/seed/${p.slug}/600/600` }, create: { sellerId: seller.id, categoryId: p.categoryId, title: p.title, slug: p.slug, description: `High quality ${p.title}`, status: "ACTIVE", imageUrl: `https://picsum.photos/seed/${p.slug}/600/600` } });
     const variant = await prisma.productVariant.upsert({ where: { sku: `${p.slug}-default` }, update: {}, create: { productId: prod.id, sku: `${p.slug}-default`, title: "Default", pricePaise: p.price } });
     await prisma.inventory.upsert({ where: { variantId_warehouseId: { variantId: variant.id, warehouseId: wh.id } }, update: { onHand: p.stock }, create: { variantId: variant.id, warehouseId: wh.id, onHand: p.stock, reserved: 0 } });
   }

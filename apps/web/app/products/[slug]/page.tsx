@@ -17,8 +17,13 @@ export default function ProductDetail() {
   const v = product.variants?.[0];
   return (
     <div className="container py-8 grid md:grid-cols-2 gap-10">
-      <div className="card aspect-square flex items-center justify-center bg-gradient-to-br from-brand-100 via-indigo-100 to-slate-200">
-        <span className="text-9xl font-bold text-brand-600/70">{product.title?.[0] || "P"}</span>
+      <div className="card aspect-square overflow-hidden bg-slate-100">
+        {product.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={product.imageUrl} alt={product.title} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-9xl font-bold text-brand-600/70 bg-gradient-to-br from-brand-100 via-indigo-100 to-slate-200">{product.title?.[0] || "P"}</div>
+        )}
       </div>
       <div>
         <div className="text-sm text-ink-500 mb-1">{product.seller?.storeName}</div>
